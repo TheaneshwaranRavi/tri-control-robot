@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Robot control</title><style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{margin:0;height:100dvh;padding:max(14px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom));background:#10161b;color:#e8eef2;font:16px system-ui;display:flex;flex-direction:column;gap:14px;touch-action:none;overflow:hidden}
+#state{padding:12px;border-radius:10px;background:#1d272f;text-align:center;font-weight:600}#state.go{background:#12563f}
+#count{text-align:center;font:600 20px ui-monospace,monospace}
+#sticks{flex:1;display:flex;gap:16px;align-items:center;justify-content:space-around;min-height:0}
+.wrap{text-align:center;color:#a9b8c2}.stick{width:min(40vw,46vh);aspect-ratio:1;border-radius:50%;background:#1d272f;border:2px solid #3b4b57;position:relative;margin-bottom:8px;touch-action:none}
+.knob{position:absolute;left:50%;top:50%;width:38%;height:38%;margin:-19%;border-radius:50%;background:#f2a33a;pointer-events:none}
+.row{display:flex;gap:10px}button{flex:1;min-height:54px;border:0;border-radius:10px;background:#2b3943;color:inherit;font:600 16px system-ui}button:active{background:#415360}
+#stop{background:#c4322b;min-height:76px;font-size:24px}
+#login{position:fixed;inset:0;background:#10161b;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;padding:24px}
+#login[hidden]{display:none}input{font:600 32px ui-monospace,monospace;width:7em;text-align:center;padding:10px;border-radius:10px;border:2px solid #3b4b57;background:#1d272f;color:inherit;-webkit-user-select:text;user-select:text}#login button{flex:0;padding:0 32px}
+</style></head><body>
+<div id="state" role="status">Not connected</div>
+<div id="count" aria-live="off">Table – · Box – · Total –</div>
+<div id="sticks"><div class="wrap"><div class="stick" id="base"><div class="knob"></div></div>Left/right, out/in</div>
+<div class="wrap"><div class="stick" id="arm"><div class="knob"></div></div>Up/down</div></div>
+<div class="row"><button id="grip">Magnet on</button></div>
+<div class="row"><button id="confirm">Pick / place</button><button id="resume">Resume</button><button id="repeat">Repeat</button></div>
+<div class="row"><button id="stop">STOP</button></div>
+<form id="login"><label for="code">Enter the code shown on the Mac</label><input id="code" inputmode="numeric" maxlength="6" autocomplete="off"><button>Connect</button><div id="msg" role="alert"></div></form>
+<script>
+const $=id=>document.getElementById(id);let ws,token='',grip=null,events={};const pos={base:[0,0],arm:[0,0]};
+function stick(id){const el=$(id),k=el.firstElementChild;let pid=null;
+ const set=(x,y)=>{pos[id]=[x,y];k.style.transform=`translate(${x*80}%,${-y*80}%)`};
+ const move=e=>{if(e.pointerId!==pid)return;const r=el.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*2-1,y=1-(e.clientY-r.top)/r.height*2;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}if(m<.12)x=y=0;set(x,y)};
+ el.onpointerdown=e=>{if(pid!==null)return;pid=e.pointerId;el.setPointerCapture(pid);move(e)};el.onpointermove=move;
+ el.onpointerup=el.onpointercancel=e=>{if(e.pointerId===pid){pid=null;set(0,0)}};return()=>{pid=null;set(0,0)}}
+const resets=[stick('base'),stick('arm')];
+function send(){if(!ws||ws.readyState!==1||!token)return;if(ws.bufferedAmount>2000&&!events.stop)return;const [bx,by]=pos.base;
+ const m={arm_x:by,arm_y:-bx,arm_z:pos.arm[1],...events};if(grip!==null)m.grip=grip;events={};ws.send(JSON.stringify(m))}
+setInterval(()=>{if(!document.hidden)send()},50);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){resets.forEach(f=>f());events.stop=true;send()}});
+for(const e of ['stop','confirm','resume','repeat'])$(e).onpointerdown=()=>{events[e]=true;send()};
+$('grip').onclick=()=>{grip=grip===1?0:1;$('grip').textContent=grip?'Magnet off':'Magnet on'};
+function connect(first){ws=new WebSocket(`ws://${location.host}/ws`);ws.onopen=()=>ws.send(JSON.stringify(first));
+ ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.token){token=d.token;$('login').hidden=true;return}
+  $('state').textContent=d.stopped?`Stopped: ${d.reason}`:d.repeating?'Repeating your movement':`Running: ${d.active} control`;if('table' in d)$('count').textContent=`Table ${d.table} · Box ${d.box} · Total ${d.total}`;$('repeat').textContent=d.repeating?'End repeat':'Repeat';$('state').className=d.stopped?'':'go'};
+ ws.onclose=e=>{$('state').textContent='Disconnected, robot stopped';$('state').className='';
+  if(e.code===4409)$('msg').textContent='Another phone is connected.';else if(e.code===4401)$('msg').textContent='That code was not accepted. Check the Mac.';
+  if(token&&e.code!==4401)setTimeout(()=>connect({token}),1000);else{token='';$('login').hidden=false}}}
+$('login').onsubmit=e=>{e.preventDefault();$('msg').textContent='';connect({code:$('code').value.trim()})};
+</script></body></html>

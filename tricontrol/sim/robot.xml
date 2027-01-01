@@ -1,0 +1,81 @@
+<mujoco model="Sorting lab">
+  <compiler angle="radian"/>
+  <option timestep=".005" integrator="implicitfast" cone="elliptic"/>
+  <statistic center="0 0 .45" extent="4"/>
+  <visual>
+    <global offwidth="960" offheight="720"/>
+    <quality shadowsize="2048" offsamples="2"/>
+    <map znear=".005" zfar="8" shadowscale="1.1"/>
+    <headlight ambient=".38 .4 .43" diffuse=".35 .35 .35" specular=".18 .18 .18"/>
+  </visual>
+  <default>
+    <geom solref=".012 1" solimp=".96 .99 .001"/>
+    <default class="machine">
+      <joint armature="5" damping="0"/>
+      <geom group="5" contype="0" conaffinity="0" type="cylinder" material="navy"/>
+      <default class="hand">
+        <geom group="0"/>
+      </default>
+    </default>
+  </default>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1=".62 .70 .75" rgb2=".18 .26 .32"
+             width="256" height="1536"/>
+    <texture name="concrete" type="2d" builtin="checker" mark="edge"
+      rgb1=".49 .56 .59" rgb2=".52 .59 .62" markrgb=".39 .46 .49" width="256" height="256"/>
+    <material name="tiles" texture="concrete" texuniform="true" texrepeat=".75 .75" specular=".1"/>
+  </asset>
+  <worldbody>
+    <light pos="-1.1 -1.7 3.8" dir=".34 .44 -1" diffuse=".67 .62 .54"
+      specular=".28 .27 .25" cutoff="58" exponent="2" attenuation="1 0 .01"/>
+    <light pos="2 2 3" dir="-.5 -.5 -1" diffuse=".27 .32 .38" castshadow="false"/>
+    <camera name="overview" pos="0 -2.62 5.54" quat=".97359651 .2282758 0 0" fovy="46"/>
+    <camera name="follow" pos="-1.2 .3 2.7" quat=".660121 .220942 -.227866 -.680810" fovy="36"/>
+    <!-- One modern robot arm on a fixed stand. Zero pose points straight forward (+x). -->
+    <body name="stand" childclass="machine">
+      <geom pos="0 0 .012" size=".17 .012" material="navy"/>
+      <geom pos="0 0 .27" size=".07 .25" material="graphite"/>
+      <geom pos="0 0 .525" size=".098 .012" material="navy"/>
+      <body name="turret" pos="0 0 .72">
+        <joint name="turn" axis="0 0 1" range="-1.95 1.95"/>
+        <geom pos="0 0 -.145" size=".085 .036" material="white"/>
+        <geom name="status_ring" pos="0 0 -.103" size=".087 .006" material="halt"/>
+        <geom pos="0 0 -.06" size=".08 .037" material="white"/>
+        <geom size=".078 .078" euler="1.5708 0 0" material="white"/>
+        <geom size=".06 .086" euler="1.5708 0 0" material="sky"/>
+        <body name="upper">
+          <joint name="shoulder" axis="0 1 0" range="-2.3 .6"/>
+          <geom type="capsule" fromto=".05 0 0 .50 0 0" size=".052" material="white"/>
+          <geom pos=".075 0 0" euler="0 1.5708 0" size=".0545 .008" material="graphite"/>
+          <geom pos=".475 0 0" euler="0 1.5708 0" size=".0545 .008" material="graphite"/>
+          <body name="forearm" pos=".55 0 0">
+            <joint name="elbow" axis="0 1 0" range=".08 2.7"/>
+            <geom size=".064 .066" euler="1.5708 0 0" material="white"/>
+            <geom size=".049 .073" euler="1.5708 0 0" material="sky"/>
+            <geom type="capsule" fromto=".04 0 0 .47 0 0" size=".041" material="white"/>
+            <geom pos=".065 0 0" euler="0 1.5708 0" size=".0435 .007" material="graphite"/>
+            <geom pos=".44 0 0" euler="0 1.5708 0" size=".0435 .007" material="graphite"/>
+            <body name="wrist" childclass="hand" pos=".52 0 0">
+              <joint name="wrist" axis="0 1 0" range="-2.6 2.6"/>
+              <geom size=".046 .05" euler="1.5708 0 0" material="white"/>
+              <geom size=".034 .056" euler="1.5708 0 0" material="sky"/>
+              <!-- Electromagnet: copper coil around a steel core. The tcp is the centre of a canister
+                   hanging from the face, which is .1265 below the wrist. -->
+              <geom pos="0 0 -.045" size=".022 .02" material="alloy"/>
+              <geom pos="0 0 -.068" size=".052 .006" material="navy"/>
+              <geom pos="0 0 -.079" size=".043 .0055" material="orange"/>
+              <geom pos="0 0 -.0905" size=".045 .005" material="copper"/>
+              <geom pos="0 0 -.1005" size=".043 .005" material="orange"/>
+              <geom pos="0 0 -.109" size=".055 .004" material="navy"/>
+              <geom name="magnet_light" pos="0 0 -.1155" size=".056 .003" material="slate"/>
+              <geom name="magnet_face" pos="0 0 -.1225" size=".05 .004" material="alloy"/>
+              <geom name="magnet_field" pos="0 0 -.1455" size=".05 .019" rgba=".4 .95 1 0"/>
+              <site name="tcp" pos="0 0 -.183" size=".002" rgba="0 0 0 0"/>
+              <camera name="gripper" pos="-.32 0 -.06" quat=".61350088 .35159162 -.35159162 -.61350088" fovy="70"/>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>
