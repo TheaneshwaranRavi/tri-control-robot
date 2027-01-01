@@ -252,6 +252,10 @@ class HandController:
         self._center_size = config.center_size
         self.reset()
 
+    def rearm(self) -> None:
+        """An open hand that is already held still may give the start signal again."""
+        self._reset_open_hold()
+
     def recentre(self) -> None:
         """Make the hand's present position and distance the neutral point."""
         if self._fx.last_value is not None:

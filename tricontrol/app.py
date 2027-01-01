@@ -11,6 +11,7 @@ import sys
 import termios
 import time
 import tty
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from .contracts import Source
 from .dashboard import H, W, compose
 from .phone.server import PhoneServer, lan_address
 from .sim.robot import REACH_HIGH, REACH_LOW, RobotSim
+from .study import Study
 from .tracking import Tracking
 from .vision.overlay import canvas
 
@@ -115,7 +117,18 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--record", action="store_true", help="save the dashboard as MP4")
     ap.add_argument("--record-camera", action="store_true", help="allow recording with --show-camera")
     ap.add_argument("--no-window", action="store_true", help="no window; stop with Ctrl+C")
+    ap.add_argument("--study", metavar="CODE", help="run the hand and joystick comparison, e.g. P01")
     args = ap.parse_args(argv)
+    study = None
+    if args.study:
+        if args.no_camera or args.no_window:
+            ap.error("the study needs the camera and the window")
+        if args.record or args.show_camera:
+            ap.error("the study never shows or records people")
+        try:
+            study = Study(args.study)
+        except ValueError as exc:
+            ap.error(str(exc))
     if args.record and args.show_camera and not args.record_camera:
         ap.error("recording the camera picture also needs --record-camera")
 
@@ -126,7 +139,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         sim = RobotSim()
         sim.teacher.load(MOVEMENT, REACH_LOW, REACH_HIGH)
-        log = CountLog(RUNS / f"counts-{datetime.now():%Y%m%d-%H%M%S}.csv")
+        log = None if study else CountLog(RUNS / f"counts-{datetime.now():%Y%m%d-%H%M%S}.csv")
         phone = PhoneServer("0.0.0.0" if args.lan else "127.0.0.1", args.port)
         phone.start()
         url = f"http://{lan_address() if args.lan else '127.0.0.1'}:{phone.port}"
@@ -174,7 +187,7 @@ def main(argv: list[str] | None = None) -> None:
             intents = {Source.PHONE: phone.poll()}
             if snap and not calibrating:
                 intents |= {Source.HAND: snap.hand, Source.EYES: snap.eyes}
-            if intents[Source.PHONE].repeat and not calibrating:
+            if intents[Source.PHONE].repeat and not calibrating and not study:
                 toggle_repeat()
             was_stopped = arbiter.stopped
             command = arbiter.update(intents, time.monotonic())
@@ -184,21 +197,35 @@ def main(argv: list[str] | None = None) -> None:
                 repeat_next = False
                 toggle_repeat()
                 command = arbiter.update(intents, time.monotonic())
+            if study:
+                command = replace(command, confirm=False)   # people do the whole job themselves
             state = sim.step(command, dt)
-            if sim.learned:
+            # Training comes before the first hand attempt and is not timed.
+            phase = study.phase if study else None
+            asked = study.tick(time.monotonic(), sim, arbiter) if study and not calibrating else None
+            if study and study.phase == "ready" != phase:
+                tracking.rearm_hand()
+            if sim.learned and not study:
                 sim.learned, repeat_next = False, True
                 sim.teacher.save(MOVEMENT)
                 print("Movement learned", flush=True)
             if arbiter.automatic and not sim.repeating:
                 arbiter.stop(sim.status)
-            log.write(sim.sensor.events, arbiter.automatic)
+            if log:
+                log.write(sim.sensor.events, arbiter.automatic)
             counts = sim.sensor.counts
             phone.publish(arbiter.stopped, arbiter.reason, arbiter.active, table=counts.table, box=counts.box,
-                          total=counts.total, repeating=arbiter.automatic)
+                          total=counts.total, repeating=arbiter.automatic, study=bool(study))
 
             message = snap.message if snap else None
             if snap and not message and arbiter.stopped and arbiter.active is Source.HAND:
                 message = "Learned! Open hand still: repeat" if repeat_next else "Hold an open hand still to start"
+            if study:
+                if snap.message and snap.message.startswith("Tracking failed"):
+                    asked = snap.message
+                elif study.phase == "ready" and arbiter.active is Source.PHONE and not intents[Source.PHONE].valid:
+                    asked = "Connect the phone to go on"
+            message = asked or message
             frame = compose(sim.render("follow", 880, 640), sim.render("gripper", 400, 240),
                             snap.picture if snap else canvas(), show(state, arbiter),
                             message, snap.fps if snap else None, sim.status,
@@ -215,6 +242,8 @@ def main(argv: list[str] | None = None) -> None:
             key = ord(chr(key).lower())
             if key == ord("q") or cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                 break
+            if study and (study.key(key) or not study.allows(key)):
+                continue
             if key == ord(" "):
                 arbiter.stop("keyboard stop")
             elif key == ord("r"):
@@ -240,7 +269,7 @@ def main(argv: list[str] | None = None) -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        for part in (keys, recorder, log, tracking, phone, sim):
+        for part in (study, keys, recorder, log, tracking, phone, sim):
             if part:
                 try:
                     part.close()
@@ -251,6 +280,5 @@ def main(argv: list[str] | None = None) -> None:
 
 def show(state, arbiter: Arbiter):
     """The arbiter knows why it stopped; prefer its reason on screen."""
-    from dataclasses import replace
     return replace(state, active=arbiter.active, stopped=state.stopped or arbiter.stopped,
                    stop_reason=arbiter.reason or state.stop_reason)

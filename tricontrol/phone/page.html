@@ -11,7 +11,7 @@ body{margin:0;height:100dvh;padding:max(14px,env(safe-area-inset-top)) 16px max(
 .row{display:flex;gap:10px}button{flex:1;min-height:54px;border:0;border-radius:10px;background:#2b3943;color:inherit;font:600 16px system-ui}button:active{background:#415360}
 #stop{background:#c4322b;min-height:76px;font-size:24px}
 #login{position:fixed;inset:0;background:#10161b;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;padding:24px}
-#login[hidden]{display:none}input{font:600 32px ui-monospace,monospace;width:7em;text-align:center;padding:10px;border-radius:10px;border:2px solid #3b4b57;background:#1d272f;color:inherit;-webkit-user-select:text;user-select:text}#login button{flex:0;padding:0 32px}
+#login[hidden],button[hidden]{display:none}input{font:600 32px ui-monospace,monospace;width:7em;text-align:center;padding:10px;border-radius:10px;border:2px solid #3b4b57;background:#1d272f;color:inherit;-webkit-user-select:text;user-select:text}#login button{flex:0;padding:0 32px}
 </style></head><body>
 <div id="state" role="status">Not connected</div>
 <div id="count" aria-live="off">Table – · Box – · Total –</div>
@@ -22,7 +22,7 @@ body{margin:0;height:100dvh;padding:max(14px,env(safe-area-inset-top)) 16px max(
 <div class="row"><button id="stop">STOP</button></div>
 <form id="login"><label for="code">Enter the code shown on the Mac</label><input id="code" inputmode="numeric" maxlength="6" autocomplete="off"><button>Connect</button><div id="msg" role="alert"></div></form>
 <script>
-const $=id=>document.getElementById(id);let ws,token='',grip=null,events={};const pos={base:[0,0],arm:[0,0]};
+const $=id=>document.getElementById(id);let ws,token=sessionStorage.token||'',grip=null,events={};const pos={base:[0,0],arm:[0,0]};
 function stick(id){const el=$(id),k=el.firstElementChild;let pid=null;
  const set=(x,y)=>{pos[id]=[x,y];k.style.transform=`translate(${x*80}%,${-y*80}%)`};
  const move=e=>{if(e.pointerId!==pid)return;const r=el.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*2-1,y=1-(e.clientY-r.top)/r.height*2;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}if(m<.12)x=y=0;set(x,y)};
@@ -36,10 +36,11 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){resets.for
 for(const e of ['stop','confirm','resume','repeat'])$(e).onpointerdown=()=>{events[e]=true;send()};
 $('grip').onclick=()=>{grip=grip===1?0:1;$('grip').textContent=grip?'Magnet off':'Magnet on'};
 function connect(first){ws=new WebSocket(`ws://${location.host}/ws`);ws.onopen=()=>ws.send(JSON.stringify(first));
- ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.token){token=d.token;$('login').hidden=true;return}
-  $('state').textContent=d.stopped?`Stopped: ${d.reason}`:d.repeating?'Repeating your movement':`Running: ${d.active} control`;if('table' in d)$('count').textContent=`Table ${d.table} · Box ${d.box} · Total ${d.total}`;$('repeat').textContent=d.repeating?'End repeat':'Repeat';$('state').className=d.stopped?'':'go'};
+ ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.token){token=sessionStorage.token=d.token;$('login').hidden=true;return}
+  $('state').textContent=d.stopped?`Stopped: ${d.reason}`:d.repeating?'Repeating your movement':`Running: ${d.active} control`;if('table' in d)$('count').textContent=`Table ${d.table} · Box ${d.box} · Total ${d.total}`;$('confirm').hidden=$('repeat').hidden=!!d.study;$('repeat').textContent=d.repeating?'End repeat':'Repeat';$('state').className=d.stopped?'':'go'};
  ws.onclose=e=>{$('state').textContent='Disconnected, robot stopped';$('state').className='';
   if(e.code===4409)$('msg').textContent='Another phone is connected.';else if(e.code===4401)$('msg').textContent='That code was not accepted. Check the Mac.';
-  if(token&&e.code!==4401)setTimeout(()=>connect({token}),1000);else{token='';$('login').hidden=false}}}
+  if(token&&e.code!==4401)setTimeout(()=>connect({token}),1000);else{token=sessionStorage.token='';$('login').hidden=false}}}
 $('login').onsubmit=e=>{e.preventDefault();$('msg').textContent='';connect({code:$('code').value.trim()})};
+if(token)connect({token});
 </script></body></html>

@@ -37,6 +37,9 @@ One simulated depth sensor on a post counts the canisters on the table and in th
 
 Keys: `A` start or stop repeating, `1` `2` `3` choose the control, `R` resume, `Space` stop, `C` train the hand or calibrate the eyes again, `S` skip hand training, `N` put the canisters back, `Q` quit.
 
+## User study
+A guided comparison of hand and joystick control for new users, with its own analysis and chart: see [docs/STUDY.md](docs/STUDY.md). No results exist yet.
+
 ## Safety
 The robot starts stopped, obeys one control at a time, and accepts a stop from any active device. Hand control starts with about 25 seconds of training that learns your centre, reach, pinch and fist. Sit far enough back that your open hand fills about a third to half of the picture height. Each start also takes your hand's present position as the new centre. A fist halts the arm at once and becomes a stop after 0.12 seconds. Motion halts as soon as tracking is lost; if a hand stays out of view for 0.5 seconds (a face for 0.2), or no new data arrives for 0.3, the robot stops. It never restarts by itself. While the arm repeats, it needs no hand or phone: `Space`, the phone's stop button or a fist held for about a second stops it, and a lost hand does not. Eyes are only tracked in eye mode. With `--lan`, phone traffic is unencrypted, so use it only on a network you trust.
 

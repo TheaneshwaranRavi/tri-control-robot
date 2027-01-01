@@ -103,6 +103,7 @@ class RobotSim:
         self._start = self.data.qpos.copy()
         self.sensor = None
         self.teacher = Teacher()
+        self.target = None      # the study asks for one canister; the distances then point to it
         self.learned = False    # set when a new movement is ready; the app clears it
         self.reset()
 
@@ -194,6 +195,8 @@ class RobotSim:
             left = [n for n in CANS if not self._in_bin(n)]
             if not left:
                 return where, "All delivered"
+            if self.target in left:
+                left = [self.target]
             name = self._nearest(left)
             point, name = self._can[name].xpos, LABELS[name]
         if not self._holding and self._attracts(self._nearest(left)):
@@ -213,6 +216,9 @@ class RobotSim:
         return (name != self._holding and
                 all(abs(p[i]-BIN[i]) <= BIN_HALF[i]-CAN_RADIUS+.001 for i in (0, 1))
                 and abs(p[2] - BIN_FLOOR - CAN_HALF) < .012)
+
+    def in_box(self, name):
+        return name != self._holding and self._came_to_rest_in_box(name)
 
     def _came_to_rest_in_box(self, name):
         p = self._can[name].xpos

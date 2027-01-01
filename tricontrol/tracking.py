@@ -36,7 +36,7 @@ class Tracking:
         self._camera = CameraCapture(camera_index)
         self._show_camera = show_camera
         self._active = Source.HAND
-        self._skip = self._recentre = False
+        self._skip = self._recentre = self._rearm = False
         self._eye_ok = False
         self._calibrate: Source | None = None
         self._sensitivity = 1.0
@@ -65,6 +65,9 @@ class Tracking:
     def recentre_hand(self) -> None:
         """Control starts from wherever the hand is now."""
         self._recentre = True
+
+    def rearm_hand(self) -> None:
+        self._rearm = True
 
     def skip_training(self) -> None:
         self._skip = True
@@ -136,6 +139,9 @@ class Tracking:
                 features = faces.detect(frame.image, now) if eyes_on and faces else None
                 eye_intent = eye.update(features, now) if eyes_on and faces else None
                 message = face_error
+                if self._rearm:
+                    self._rearm = False
+                    hand.rearm()
                 if self._recentre:
                     self._recentre = False
                     hand.recentre()

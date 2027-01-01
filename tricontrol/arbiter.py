@@ -17,6 +17,7 @@ class Arbiter:
         self.active = active
         self.stopped = True
         self.reason: str | None = "waiting for resume"
+        self.stops = 0      # how often a moving arm was stopped
         self._seen: dict[Source, float] = {}
         self._resume_requested = False
         self.automatic = self._begin = False
@@ -28,6 +29,7 @@ class Arbiter:
         self.stopped, self.reason, self._fist_since = False, None, None
 
     def stop(self, reason: str) -> None:
+        self.stops += not self.stopped
         self.stopped, self.reason = True, reason
         self.automatic = self._begin = False
         self._resume_requested = False
